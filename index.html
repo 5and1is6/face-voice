@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="在浏览器里录入一人，匹配后自动播放录音。">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>认脸播录音</title>
+<link rel="stylesheet" href="./style.css">
+<main>
+  <header><h1>认脸播录音</h1><p>录入一人，镜头认出后自动播放你的录音。</p></header>
+  <section class="camera" aria-label="摄像头预览">
+    <video id="video" autoplay muted playsinline hidden></video>
+    <div id="placeholder"><span>摄像头尚未开启</span></div>
+    <div class="guide" aria-hidden="true"></div>
+  </section>
+  <p id="status" role="status" aria-live="polite">首次使用请导入配置文件。</p>
+  <section class="controls" aria-label="设置">
+    <label for="profile">单人配置文件</label>
+    <input id="profile" type="file" accept=".json,application/json">
+    <button id="camera" disabled>开启摄像头</button>
+    <p id="enrollment">未导入配置</p>
+    <button id="scan" class="primary" disabled>开始识别</button>
+  </section>
+  <p id="offline" role="status"></p>
+  <footer>请在对方同意后使用。照片和录音保存在此浏览器中。</footer>
+</main>
+<script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<script defer src="./app.js?v=3?v=2"></script>
+</html>
