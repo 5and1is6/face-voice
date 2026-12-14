@@ -9,8 +9,10 @@ const modelPath = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.2
 let stream, loadingCamera, models, context, audioBuffer, playing;
 let templates = [], timer, processing;
 let mode = "idle", revision = 0;
-const profileKey = "face-voice-profile-v1";
-let hits = 0, emptySince = null, armed = true;
+const profileKey = "face-voice-profile-v2";
+let hits = 0, emptySince = null, candidateLabel = null, announced = null, objectModel;
+const labels = {teacher: "指定人", person: "陌生人", thing: "物品"};
+const objectModelUrl = "https://storage.googleapis.com/tfjs-models/savedmodel/ssdlite_mobilenet_v2/model.json";
 
 function render() {
   ui.camera.disabled = Boolean(loadingCamera) || !templates.length;
@@ -25,7 +27,7 @@ function setMode(next) {
   mode = next;
   hits = 0;
   emptySince = null;
-  armed = true;
+  candidateLabel = announced = null;
   render();
   if (mode !== "idle" && !processing) timer = setTimeout(processFrame, 0);
 }
@@ -73,6 +75,10 @@ ui.camera.onclick = async () => {
       video: { facingMode: { ideal: "environment" }, width: { ideal: 640 } }, audio: false
     });
     await loadModels();
+    if (!window.cocoSsd) throw new Error("物品识别组件加载失败，请联网刷新。");
+    objectModel ??= cocoSsd.load({base: "lite_mobilenet_v2", modelUrl: objectModelUrl})
+      .catch(error => { objectModel = null; throw error; });
+    await objectModel;
     if (document.hidden) throw new Error("请保持网页在前台，然后重新开启摄像头。");
     stream = candidate;
     const track = stream.getVideoTracks()[0];
@@ -101,8 +107,8 @@ async function installProfile(raw, persist) {
   report("正在读取单人配置。");
   try {
     const data = JSON.parse(raw.replace(/^\uFEFF/, ""));
-    if (data.version !== 1 || typeof data.photo !== "string" || typeof data.audio !== "string") {
-      throw new Error("请选择提供的 FaceVoice-profile.json 文件。");
+    if (data.version !== 2 || typeof data.photo !== "string" || !Object.keys(labels).every(key => typeof data.audio?.[key] === "string")) {
+      throw new Error("请选择提供的 FaceVoice-three-profile.json 文件。");
     }
 
     await loadModels();
@@ -116,8 +122,10 @@ async function installProfile(raw, persist) {
 
     const Audio = window.AudioContext || window.webkitAudioContext;
     context ??= new Audio();
-    const bytes = Uint8Array.from(atob(data.audio), character => character.charCodeAt(0));
-    const decoded = await context.decodeAudioData(bytes.buffer);
+    const decoded = Object.fromEntries(await Promise.all(Object.keys(labels).map(async key => {
+      const bytes = Uint8Array.from(atob(data.audio[key]), character => character.charCodeAt(0));
+      return [key, await context.decodeAudioData(bytes.buffer)];
+    })));
     stopCamera();
     if (playing) playing.stop();
     audioBuffer = decoded;
@@ -170,15 +178,15 @@ ui.scan.onclick = async () => {
     await context.resume();
     if (context.state !== "running") throw new Error();
   } catch {
-    report("Safari 未启用音频，请再次点「开始识别」。");
+    report("浏览器未启用音频，请再次点「开始识别」。");
     return;
   }
   if (current !== revision || !stream || !audioBuffer) return;
   setMode("scan");
-  report("正在识别。匹配后需等画面无人约一秒才会再次播放。");
+  report("正在识别指定人、陌生人和物品。");
 };
 
-function playRecording() {
+function playRecording(label) {
   if (context.state !== "running") {
     setMode("idle");
     report("音频已被系统暂停，请重新点「开始识别」。");
@@ -186,7 +194,7 @@ function playRecording() {
   }
   if (playing) return;
   const source = context.createBufferSource();
-  source.buffer = audioBuffer;
+  source.buffer = audioBuffer[label];
   source.connect(context.destination);
   source.onended = () => {
     source.disconnect();
@@ -194,7 +202,8 @@ function playRecording() {
   };
   source.start();
   playing = source;
-  report("已匹配，正在播放录音。");
+  report("正在播放：" + labels[label]);
+  return true;
 }
 
 async function processFrame() {
@@ -206,20 +215,29 @@ async function processFrame() {
       ui.video, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })
     ).withFaceLandmarks(true).withFaceDescriptors();
     if (current !== revision) return;
-    if (!faces.length) {
-      emptySince ??= performance.now();
-      if (performance.now() - emptySince >= 1000) armed = true;
+    let label;
+    if (faces.length) {
+      label = faces.some(face => templates.some(template =>
+        faceapi.euclideanDistance(template, face.descriptor) < 0.48
+      )) ? "teacher" : "person";
     } else {
-      emptySince = null;
+      const detector = await objectModel;
+      const objects = await detector.detect(ui.video, 20, 0.55);
+      if (current !== revision) return;
+      const hasPerson = objects.some(object => object.class === "person");
+      if (objects.length && !hasPerson) label = "thing";
+      if (hasPerson) emptySince = null;
+      else if (!objects.length) {
+        emptySince ??= performance.now();
+        if (performance.now() - emptySince >= 1000) announced = null;
+      }
     }
-    const match = armed && faces.length === 1 && templates.some(
-      template => faceapi.euclideanDistance(template, faces[0].descriptor) < 0.48
-    );
-    hits = match ? hits + 1 : 0;
-    if (hits >= 3) {
-      armed = false;
-      hits = 0;
-      playRecording();
+
+    if (label) emptySince = null;
+    hits = label && label === candidateLabel ? hits + 1 : 1;
+    candidateLabel = label;
+    if (label && hits >= 2 && label !== announced && playRecording(label)) {
+      announced = label;
     }
   } catch {
     if (current === revision) {
@@ -243,30 +261,6 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", stopCamera);
 render();
 
-async function loadPresetFromLink() {
-  const token = new URLSearchParams(location.hash.slice(1)).get("preset");
-  if (!token) {
-    await restoreProfile();
-    return;
-  }
-  ui.profile.disabled = true;
-  report("正在载入单人配置。");
-  try {
-    const secret = Uint8Array.from(atob(token.replace(/-/g, "+").replace(/_/g, "/")),
-      char => char.charCodeAt(0));
-    const key = await crypto.subtle.importKey("raw", secret, "AES-GCM", false, ["decrypt"]);
-    const response = await fetch("./preset.bin", { cache: "no-store" });
-    if (!response.ok) throw new Error();
-    const data = new Uint8Array(await response.arrayBuffer());
-    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(0, 12) },
-      key, data.slice(12));
-    await installProfile(new TextDecoder().decode(plain), true);
-  } catch {
-    report("自动载入失败，请重新打开专用链接。");
-  } finally {
-    ui.profile.disabled = false;
-  }
-}
 async function prepareOffline() {
   const status = document.getElementById("offline");
   if (!("serviceWorker" in navigator)) return;
@@ -289,5 +283,6 @@ async function prepareOffline() {
     status.textContent = "离线文件准备失败，请联网刷新后重试。";
   }
 }
-loadPresetFromLink();
+restoreProfile();
 prepareOffline();
+

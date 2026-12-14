@@ -8,7 +8,7 @@
 <title>认脸播录音</title>
 <link rel="stylesheet" href="./style.css">
 <main>
-  <header><h1>认脸播录音</h1><p>录入一人，镜头认出后自动播放你的录音。</p></header>
+  <header><h1>认脸播录音</h1><p>分辨指定人、陌生人和常见物品，播放对应录音。</p></header>
   <section class="camera" aria-label="摄像头预览">
     <video id="video" autoplay muted playsinline hidden></video>
     <div id="placeholder"><span>摄像头尚未开启</span></div>
@@ -26,5 +26,8 @@
   <footer>请在对方同意后使用。照片和录音保存在此浏览器中。</footer>
 </main>
 <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
-<script defer src="./app.js?v=3?v=2"></script>
+<script defer crossorigin src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script defer crossorigin src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script defer src="./app.js?v=4"></script>
 </html>
+
