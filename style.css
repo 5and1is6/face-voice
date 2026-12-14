@@ -1,0 +1,23 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #111a19; color: #f1f7f3; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 36rem; margin: auto; padding: 2rem 1.25rem; }
+h1 { font-size: clamp(2rem, 8vw, 3.2rem); letter-spacing: -.05em; margin: 0; }
+p { margin: .5rem 0 1.25rem; line-height: 1.5; }
+header p, footer, #enrollment { color: #b4c9c1; }
+.camera { position: relative; overflow: hidden; border-radius: 1.2rem; background: #1b2927; border: 1px solid #38504a; aspect-ratio: 4 / 3; }
+video { width: 100%; height: 100%; object-fit: cover; }
+video.mirror { transform: scaleX(-1); }
+[hidden] { display: none !important; }
+#placeholder, .guide { position: absolute; inset: 0; display: grid; place-items: center; }
+.guide { pointer-events: none; inset: 13% 32%; border: 1px solid #97bdb388; border-radius: 45%; }
+#placeholder { color: #b4c9c1; }
+#status { min-height: 3rem; margin: .85rem 0; }
+.controls { display: grid; gap: .7rem; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+button, input { min-height: 3rem; font: inherit; border: 1px solid #48625b; border-radius: .7rem; background: #1c2e29; color: inherit; padding: .55rem .8rem; }
+button { cursor: pointer; font-weight: 650; }
+button:disabled { opacity: .5; cursor: default; }
+.primary { background: #a9f1cb; color: #10291d; border: 0; }
+#enrollment { margin: 0; font-size: .9rem; }
+footer { margin-top: 1.25rem; line-height: 1.6; font-size: .9rem; }
