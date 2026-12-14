@@ -1,12 +1,15 @@
 "use strict";
 
 const ui = Object.fromEntries(
-  ["video", "placeholder", "profile", "camera", "enrollment", "scan", "status"]
+  ["video", "placeholder", "profile", "camera", "enrollment", "scan", "listen", "status"]
     .map(id => [id, document.getElementById(id)])
 );
 const report = message => { ui.status.textContent = message; };
 const modelPath = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights";
 let stream, loadingCamera, models, context, audioBuffer, playing;
+const speaker = new Audio();
+const silence = "data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+let audioUrls = {};
 let templates = [], timer, processing;
 let mode = "idle", revision = 0;
 const profileKey = "face-voice-profile-v2";
@@ -31,6 +34,7 @@ function loadObjectModel() {
 function render() {
   ui.camera.disabled = Boolean(loadingCamera) || !templates.length;
   ui.camera.textContent = stream ? "关闭摄像头" : "开启摄像头";
+  ui.listen.disabled = !audioBuffer;
   ui.scan.disabled = Boolean(loadingCamera) || !stream || !templates.length || !audioBuffer;
   ui.scan.textContent = mode === "scan" ? "暂停识别" : "开始识别";
 }
@@ -149,6 +153,12 @@ async function installProfile(raw, persist) {
     })));
     stopCamera();
     if (playing) playing.stop();
+    speaker.pause();
+    Object.values(audioUrls).forEach(url => URL.revokeObjectURL(url));
+    audioUrls = Object.fromEntries(Object.keys(labels).map(key => {
+      const bytes = Uint8Array.from(atob(data.audio[key]), character => character.charCodeAt(0));
+      return [key, URL.createObjectURL(new Blob([bytes], {type: "audio/mpeg"}))];
+    }));
     audioBuffer = decoded;
     templates = [faces[0].descriptor];
     ui.enrollment.textContent = "已配置一人";
@@ -195,11 +205,10 @@ ui.scan.onclick = async () => {
     return;
   }
   const current = revision;
-  try {
-    await context.resume();
-    if (context.state !== "running") throw new Error();
-  } catch {
-    report("浏览器未启用音频，请再次点「开始识别」。");
+  speaker.src = silence;
+  const outputs = await Promise.allSettled([speaker.play(), context.resume()]);
+  if (outputs[0].status === "rejected" && context.state !== "running") {
+    report("浏览器未启用音频，请先点「试听录音」。");
     return;
   }
   if (current !== revision || !stream || !audioBuffer) return;
@@ -207,13 +216,34 @@ ui.scan.onclick = async () => {
   report(objectModel ? "正在识别指定人、陌生人和物品。" : "正在识别人脸。物品模型未能启动。");
 };
 
-function playRecording(label) {
-  if (context.state !== "running") {
-    setMode("idle");
-    report("音频已被系统暂停，请重新点「开始识别」。");
-    return;
+ui.listen.onclick = async () => {
+  setMode("idle");
+  if (playing) playing.stop();
+  speaker.src = audioUrls.teacher;
+  try {
+    await speaker.play();
+    report("正在试听指定人的录音。若听不到，请在播放时按音量加键并检查蓝牙音频输出。");
+  } catch {
+    report("试听失败，请确认配置已导入，然后重新点「试听录音」。");
   }
-  if (playing) return;
+};
+
+function playRecording(label) {
+  if (playing || !speaker.paused && !speaker.ended) return false;
+  speaker.src = audioUrls[label];
+  speaker.play().catch(() => {
+    if (mode === "scan" && !playWithAudioContext(label)) {
+      announced = null;
+      setMode("idle");
+      report("自动播放失败。请先点「试听录音」，再点「开始识别」。");
+    }
+  });
+  report("正在播放：" + labels[label]);
+  return true;
+}
+
+function playWithAudioContext(label) {
+  if (context.state !== "running" || playing) return false;
   const source = context.createBufferSource();
   source.buffer = audioBuffer[label];
   source.connect(context.destination);
@@ -276,6 +306,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && stream) {
     stopCamera();
     if (playing) playing.stop();
+    speaker.pause();
     report("网页离开前台，已关闭摄像头。");
   }
 });
