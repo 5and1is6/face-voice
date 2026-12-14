@@ -1,8 +1,8 @@
-const cacheName = "facevoice-offline-v3";
+const cacheName = "facevoice-offline-v4";
 const cdn = "https://cdn.jsdelivr.net";
 const models = cdn + "/gh/justadudewhohacks/face-api.js@0.22.2/weights/";
 const assets = [
-  "./", "./style.css", "./app.js?v=5", "./manifest.webmanifest", "./icon.svg",
+  "./", "./style.css", "./app.js?v=6", "./object-model.html?v=6", "./manifest.webmanifest", "./icon.svg",
   cdn + "/npm/face-api.js@0.22.2/dist/face-api.min.js",
   cdn + "/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js",
   cdn + "/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js",
@@ -30,7 +30,7 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", event => {
   if (event.request.mode === "navigate") {
-    event.respondWith(fetch(event.request).catch(() => caches.match(new URL("./", self.location.href))));
+    event.respondWith(fetch(event.request).catch(() => caches.match(event.request).then(hit => hit || caches.match(new URL("./", self.location.href)))));
     return;
   }
   if (event.request.method !== "GET") return;

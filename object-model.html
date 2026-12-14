@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>物品识别模型</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js" crossorigin></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js" crossorigin></script>
+<script>
+window.createObjectDetector = async () => {
+  const model = {base: "lite_mobilenet_v2", modelUrl: "https://storage.googleapis.com/tfjs-models/savedmodel/ssdlite_mobilenet_v2/model.json"};
+  let detector;
+  try {
+    await tf.ready();
+    detector = await cocoSsd.load(model);
+  } catch {
+    await tf.setBackend("cpu");
+    detector = await cocoSsd.load(model);
+  }
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d", {willReadFrequently: true});
+  return {
+    async detect(video, max, confidence) {
+      const scale = Math.min(1, 320 / Math.max(video.videoWidth, video.videoHeight));
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      return detector.detect(context.getImageData(0, 0, canvas.width, canvas.height), max, confidence);
+    }
+  };
+};
+</script>

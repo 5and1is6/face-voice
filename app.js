@@ -12,7 +12,21 @@ let mode = "idle", revision = 0;
 const profileKey = "face-voice-profile-v2";
 let hits = 0, emptySince = null, candidateLabel = null, announced = null, objectModel;
 const labels = {teacher: "指定人", person: "陌生人", thing: "物品"};
-const objectModelUrl = "https://storage.googleapis.com/tfjs-models/savedmodel/ssdlite_mobilenet_v2/model.json";
+function loadObjectModel() {
+  const frame = document.createElement("iframe");
+  frame.hidden = true;
+  frame.title = "物品识别模型";
+  frame.src = "./object-model.html?v=6";
+  return new Promise((resolve, reject) => {
+    const fail = error => { frame.remove(); reject(error); };
+    frame.onerror = fail;
+    frame.onload = async () => {
+      try { resolve(await frame.contentWindow.createObjectDetector()); }
+      catch (error) { fail(error); }
+    };
+    document.body.append(frame);
+  });
+}
 
 function render() {
   ui.camera.disabled = Boolean(loadingCamera) || !templates.length;
@@ -92,9 +106,7 @@ ui.camera.onclick = async () => {
     report("摄像头已开启，正在加载识别模型。");
     try {
       await loadModels();
-      if (!window.cocoSsd) throw new Error("物品识别组件加载失败，请联网刷新。");
-      objectModel ??= cocoSsd.load({base: "lite_mobilenet_v2", modelUrl: objectModelUrl})
-        .catch(error => { objectModel = null; throw error; });
+      objectModel ??= loadObjectModel().catch(error => { objectModel = null; throw error; });
       await objectModel;
     } catch {
       if (stream === candidate) report("预览已开启，但识别模型加载失败。请联网后关闭并重新开启摄像头。");
