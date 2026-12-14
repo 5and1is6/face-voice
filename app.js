@@ -13,18 +13,23 @@ let audioUrls = {};
 let templates = [], timer, processing;
 let mode = "idle", revision = 0;
 const profileKey = "face-voice-profile-v2";
-let hits = 0, emptySince = null, candidateLabel = null, announced = null, objectModel;
+let hits = 0, emptySince = null, candidateLabel = null, announced = null, objectModel, objectLoading;
 const labels = {teacher: "指定人", person: "陌生人", thing: "物品"};
 function loadObjectModel() {
   const frame = document.createElement("iframe");
   frame.hidden = true;
   frame.title = "物品识别模型";
-  frame.src = "./object-model.html?v=7";
+  frame.src = "./object-model.html?v=9";
   return new Promise((resolve, reject) => {
-    const fail = error => { frame.remove(); reject(error); };
+    const fail = error => { clearTimeout(timeout); frame.remove(); reject(error); };
+    const timeout = setTimeout(() => fail(new Error("物品模型加载超时")), 45000);
     frame.onerror = fail;
     frame.onload = async () => {
-      try { resolve(await frame.contentWindow.createObjectDetector()); }
+      try {
+        const detector = await frame.contentWindow.createObjectDetector();
+        clearTimeout(timeout);
+        resolve(detector);
+      }
       catch (error) { fail(error); }
     };
     document.body.append(frame);
@@ -107,17 +112,15 @@ ui.camera.onclick = async () => {
     ui.video.hidden = false;
     ui.placeholder.hidden = true;
     await ui.video.play();
-    report("摄像头已开启，正在加载识别模型。");
-    try {
-      await loadModels();
-      objectModel ??= loadObjectModel().catch(error => { objectModel = null; throw error; });
-      await objectModel;
-    } catch {
-      if (stream === candidate) report("物品模型未能启动，仍可点「开始识别」使用人脸识别。");
-      return;
+    report("摄像头已开启，可以开始人脸识别。物品模型在后台加载。");
+    if (!objectModel && !objectLoading) {
+      objectLoading = loadObjectModel().then(detector => {
+        objectModel = detector;
+        if (stream && mode === "idle") report("摄像头已开启，三类识别均可使用。");
+      }).catch(() => {
+        if (stream && mode === "idle") report("物品模型未能启动，仍可使用人脸识别。");
+      }).finally(() => { objectLoading = null; });
     }
-    if (stream !== candidate) return;
-    report("摄像头已开启，点「开始识别」。");
   } catch (error) {
     candidate?.getTracks().forEach(track => track.stop());
     stopCamera();
@@ -272,7 +275,7 @@ async function processFrame() {
         faceapi.euclideanDistance(template, face.descriptor) < 0.48
       )) ? "teacher" : "person";
     } else {
-      const detector = await objectModel;
+      const detector = objectModel;
       const objects = detector ? await detector.detect(ui.video, 20, 0.55) : [];
       if (current !== revision) return;
       const hasPerson = objects.some(object => object.class === "person");
