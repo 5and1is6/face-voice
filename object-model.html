@@ -1,19 +1,14 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>物品识别模型</title>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js" crossorigin></script>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js" crossorigin></script>
+<script src="./models/tf.min.js" crossorigin></script>
+<script src="./models/coco-ssd.min.js" crossorigin></script>
 <script>
 window.createObjectDetector = async () => {
-  const model = {base: "lite_mobilenet_v2", modelUrl: "https://storage.googleapis.com/tfjs-models/savedmodel/ssdlite_mobilenet_v2/model.json"};
-  let detector;
-  try {
-    await tf.ready();
-    detector = await cocoSsd.load(model);
-  } catch {
-    await tf.setBackend("cpu");
-    detector = await cocoSsd.load(model);
-  }
+  const model = {base: "lite_mobilenet_v2", modelUrl: "./models/model.json"};
+  await tf.setBackend("cpu");
+  await tf.ready();
+  const detector = await cocoSsd.load(model);
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d", {willReadFrequently: true});
   return {

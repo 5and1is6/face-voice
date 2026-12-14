@@ -1,11 +1,10 @@
-const cacheName = "facevoice-offline-v4";
+const cacheName = "facevoice-offline-v5";
 const cdn = "https://cdn.jsdelivr.net";
 const models = cdn + "/gh/justadudewhohacks/face-api.js@0.22.2/weights/";
 const assets = [
-  "./", "./style.css", "./app.js?v=6", "./object-model.html?v=6", "./manifest.webmanifest", "./icon.svg",
+  "./", "./style.css", "./app.js?v=7", "./object-model.html?v=7", "./manifest.webmanifest", "./icon.svg",
   cdn + "/npm/face-api.js@0.22.2/dist/face-api.min.js",
-  cdn + "/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js",
-  cdn + "/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js",
+  "./models/tf.min.js", "./models/coco-ssd.min.js", "./models/model.json", "./models/group1-shard1of5", "./models/group1-shard2of5", "./models/group1-shard3of5", "./models/group1-shard4of5", "./models/group1-shard5of5",
   ...["tiny_face_detector", "face_landmark_68_tiny", "face_recognition"].map(
     name => models + name + "_model-weights_manifest.json"
   ),
@@ -16,14 +15,6 @@ self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
     await cache.addAll(assets);
-    const model = "https://storage.googleapis.com/tfjs-models/savedmodel/ssdlite_mobilenet_v2/model.json";
-    const response = await fetch(model);
-    if (!response.ok) throw new Error("Object model unavailable");
-    const manifest = await response.clone().json();
-    await cache.put(model, response);
-    await cache.addAll(manifest.weightsManifest.flatMap(group =>
-      group.paths.map(path => new URL(path, model).href)
-    ));
     await self.skipWaiting();
   })());
 });

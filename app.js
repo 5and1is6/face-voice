@@ -16,7 +16,7 @@ function loadObjectModel() {
   const frame = document.createElement("iframe");
   frame.hidden = true;
   frame.title = "物品识别模型";
-  frame.src = "./object-model.html?v=6";
+  frame.src = "./object-model.html?v=7";
   return new Promise((resolve, reject) => {
     const fail = error => { frame.remove(); reject(error); };
     frame.onerror = fail;
@@ -31,7 +31,7 @@ function loadObjectModel() {
 function render() {
   ui.camera.disabled = Boolean(loadingCamera) || !templates.length;
   ui.camera.textContent = stream ? "关闭摄像头" : "开启摄像头";
-  ui.scan.disabled = Boolean(loadingCamera) || !stream || !objectModel || !templates.length || !audioBuffer;
+  ui.scan.disabled = Boolean(loadingCamera) || !stream || !templates.length || !audioBuffer;
   ui.scan.textContent = mode === "scan" ? "暂停识别" : "开始识别";
 }
 
@@ -109,7 +109,7 @@ ui.camera.onclick = async () => {
       objectModel ??= loadObjectModel().catch(error => { objectModel = null; throw error; });
       await objectModel;
     } catch {
-      if (stream === candidate) report("预览已开启，但识别模型加载失败。请联网后关闭并重新开启摄像头。");
+      if (stream === candidate) report("物品模型未能启动，仍可点「开始识别」使用人脸识别。");
       return;
     }
     if (stream !== candidate) return;
@@ -204,7 +204,7 @@ ui.scan.onclick = async () => {
   }
   if (current !== revision || !stream || !audioBuffer) return;
   setMode("scan");
-  report("正在识别指定人、陌生人和物品。");
+  report(objectModel ? "正在识别指定人、陌生人和物品。" : "正在识别人脸。物品模型未能启动。");
 };
 
 function playRecording(label) {
@@ -243,7 +243,7 @@ async function processFrame() {
       )) ? "teacher" : "person";
     } else {
       const detector = await objectModel;
-      const objects = await detector.detect(ui.video, 20, 0.55);
+      const objects = detector ? await detector.detect(ui.video, 20, 0.55) : [];
       if (current !== revision) return;
       const hasPerson = objects.some(object => object.class === "person");
       if (objects.length && !hasPerson) label = "thing";
